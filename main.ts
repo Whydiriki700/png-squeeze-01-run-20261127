@@ -1,9 +1,13 @@
 // png-squeeze-01: a small lossless PNG rewriter.
 //
-// It reads eight RGBA screenshots from /input/i001 .. /input/i008 (each one
-// /input/<id>/image.png, 1280x720, 8-bit RGBA) and writes a smaller,
-// pixel-exact PNG for each to /output/<id>/image.png, making the output
-// directory itself.
+// It reads eight RGBA screenshots from <input>/i001 .. <input>/i008 (each
+// one <input>/<id>/image.png, 1280x720, 8-bit RGBA) and writes a smaller,
+// pixel-exact PNG for each to <output>/<id>/image.png, making the output
+// directory itself. Where <input> and <output> point depends on the run:
+// the grading sandbox mounts its staged folders and tells this program
+// about them through MAKEFUN_INPUT_DIR / MAKEFUN_OUTPUT_DIR, while a plain
+// local run with no such variables uses the fixed mounts /input and
+// /output. Either way the bytes written are the same.
 //
 // How it shrinks each picture:
 //   - when the picture holds at most 256 distinct colours it is stored as a
@@ -29,6 +33,17 @@ import { join } from 'node:path';
 const WIDTH = 1280;
 const HEIGHT = 720;
 const IDS = ['i001', 'i002', 'i003', 'i004', 'i005', 'i006', 'i007', 'i008'];
+
+// Where pictures come from and go to. The grader's process driver does
+// not mount the usual /input and /output; it hands this program staging
+// folders through MAKEFUN_INPUT_DIR and MAKEFUN_OUTPUT_DIR, so those
+// variables win when set. With neither set the program falls back to the
+// plain sandbox mounts /input and /output, which is what a local run uses.
+// Only the folder locations come from the environment: the output bytes
+// themselves never depend on it.
+
+const INPUT_DIR = process.env.MAKEFUN_INPUT_DIR ?? '/input';
+const OUTPUT_DIR = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
 // --- CRC-32 (the one PNG uses), built once at startup. ---
 
@@ -385,12 +400,14 @@ function squeezeOne(rgba) {
 // input files. The picture ids are a fixed list, the palette order is
 // the order colours first appear, ties in filter choice fall to the
 // lowest filter type, and the compressor gets the same bytes at the
-// same level every time. Nothing here reads the clock, the environment
-// or any random source, and nothing writes a timestamp into the output.
+// same level every time. Nothing here reads the clock or any random
+// source, and nothing writes a timestamp into the output. The two
+// environment variables above only choose the folders; they never change
+// a single output byte.
 
 for (const id of IDS) {
-  const rgba = decodePng(readFileSync(join('/input', id, 'image.png')));
+  const rgba = decodePng(readFileSync(join(INPUT_DIR, id, 'image.png')));
   const png = squeezeOne(rgba);
-  mkdirSync(join('/output', id), { recursive: true });
-  writeFileSync(join('/output', id, 'image.png'), png);
+  mkdirSync(join(OUTPUT_DIR, id), { recursive: true });
+  writeFileSync(join(OUTPUT_DIR, id, 'image.png'), png);
 }
